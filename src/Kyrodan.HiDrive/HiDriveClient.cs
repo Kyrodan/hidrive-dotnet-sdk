@@ -92,26 +92,32 @@ namespace Kyrodan.HiDrive
             if (_timeout != System.Threading.Timeout.InfiniteTimeSpan)
                 cts.CancelAfter(_timeout);
 
-            HttpResponseMessage response;
+            HttpResponseMessage response = null;
             try
             {
                 response = await _httpClient.SendAsync(request, completionOption, cts.Token).ConfigureAwait(false);
+
+                if (completionOption == HttpCompletionOption.ResponseContentRead || response.Content == null)
+                {
+                    cts.Dispose();
+                    return response;
+                }
+
+                // The body is still being read by the caller: TimeoutStream keeps the timeout running until it is disposed.
+                var oldContent = response.Content;
+                var stream = await oldContent.ReadAsStreamAsync().ConfigureAwait(false);
+                var content = new StreamContent(new TimeoutStream(stream, cts, cancellationToken));
+                foreach (var header in oldContent.Headers)
+                    content.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                response.Content = content;
+                return response;
             }
             catch
             {
+                response?.Dispose();
                 cts.Dispose();
                 throw;
             }
-
-            if (completionOption == HttpCompletionOption.ResponseContentRead)
-            {
-                cts.Dispose();
-                return response;
-            }
-
-            // The body is still being read by the caller: the timeout keeps running and aborts it by disposing the response.
-            cts.Token.Register(response.Dispose);
-            return response;
         }
 
         public Task AuthenticateRequestAsync(HttpRequestMessage request)

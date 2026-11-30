@@ -20,6 +20,7 @@ namespace Kyrodan.HiDrive.Tests
         {
             private readonly HttpStatusCode _status;
             public string Body;
+            public HttpContent Content; // instead of Body
             public int Calls;
 
             public StubHandler(HttpStatusCode status, string body)
@@ -32,8 +33,45 @@ namespace Kyrodan.HiDrive.Tests
             {
                 Interlocked.Increment(ref Calls);
                 await Task.Delay(10, cancellationToken); // let parallel callers overlap
-                return new HttpResponseMessage(_status) { Content = new StringContent(Body) };
+                return new HttpResponseMessage(_status) { Content = Content ?? new StringContent(Body) };
             }
+        }
+
+        // A body that never arrives: a pending read only ends when the stream is disposed.
+        private class HangingStream : System.IO.Stream
+        {
+            private readonly TaskCompletionSource<int> _read = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            {
+                return new ValueTask<int>(_read.Task);
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+            {
+                return _read.Task;
+            }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                return _read.Task.GetAwaiter().GetResult();
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                _read.TrySetException(new ObjectDisposedException("HangingStream"));
+                base.Dispose(disposing);
+            }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long offset, System.IO.SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
 
         private static async Task<HiDriveClient> CreateClient(HttpStatusCode status, string body)
@@ -114,6 +152,32 @@ namespace Kyrodan.HiDrive.Tests
             using (var stream = await client.File.Download("a").ExecuteAsync())
             using (var reader = new System.IO.StreamReader(stream))
                 Assert.AreEqual("file content", await reader.ReadToEndAsync());
+        }
+
+        [TestMethod]
+        public async Task Download_SlowerThanTimeout_ThrowsTimeoutException()
+        {
+            var authenticator = new HiDriveAuthenticator("id", "secret", () => new StubHandler(HttpStatusCode.OK, TokenJson));
+            await authenticator.AuthenticateByRefreshTokenAsync("rt");
+            var handler = new StubHandler(HttpStatusCode.OK, null) { Content = new StreamContent(new HangingStream()) };
+            var client = new HiDriveClient(authenticator, () => handler) { Timeout = TimeSpan.FromMilliseconds(300) };
+
+            using (var stream = await client.File.Download("a").ExecuteAsync())
+            {
+                await Assert.ThrowsExceptionAsync<TimeoutException>(() => stream.ReadAsync(new byte[10], 0, 10));
+            }
+        }
+
+        [TestMethod]
+        public void DirectoryGet_OffsetWithoutLimit_Throws()
+        {
+            var client = new HiDriveClient(new HiDriveAuthenticator("id", "secret"));
+
+            Assert.ThrowsException<ArgumentException>(() => client.Directory.Get("/a", offset: 100));
+            Assert.ThrowsException<ArgumentException>(() => client.Directory.GetHome(offset: 100));
+            Assert.AreEqual(
+                "https://api.hidrive.strato.com/2.1/dir?limit=100%2C50&path=%2Fa",
+                ((BaseRequest)client.Directory.Get("/a", offset: 100, limit: 50)).GetHttpRequestMessage().RequestUri.AbsoluteUri);
         }
 
         [TestMethod]

@@ -22,6 +22,8 @@ First stable release. From now on versions follow [SemVer](https://semver.org/):
 * No more deadlocks when the SDK is called synchronously (`.Result`, `.Wait()`) from a UI thread.
 * `GetAuthorizationCodeFromResponseUrl` also finds the code in the URL fragment (`#code/...`), which HiDrive uses for API keys with redirect URI `oob` (#1).
 * All query parameters are URL-escaped, also `pid`, `snapshot`, `src_id`, `dst_id`, `dir_id` and `fields`.
+* A download that takes longer than `HiDriveClient.Timeout` now throws `TimeoutException` while reading the stream instead of `ObjectDisposedException` or `IOException`.
+* `Directory.Get` and `Directory.GetHome` with `offset` but without `limit` silently returned the listing from the start. They now throw `ArgumentException`.
 
 ### Breaking
 

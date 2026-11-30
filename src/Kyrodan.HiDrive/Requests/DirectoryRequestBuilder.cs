@@ -68,6 +68,9 @@ namespace Kyrodan.HiDrive.Requests
 
         private Request<DirectoryItem> CreateGetRequest(string url, IEnumerable<DirectoryMember> members, IEnumerable<string> fields, int? offset, int? limit, string snapshot)
         {
+            // HiDrive only knows "limit=<offset>,<count>": an offset alone would be dropped and the listing start at 0
+            if (offset != null && limit == null) throw new ArgumentException("offset requires limit.", "offset");
+
             var request = new Request<DirectoryItem>(url, this.Client);
 
             if (fields != null) request.AddQueryOption("fields", string.Join(",", fields));
