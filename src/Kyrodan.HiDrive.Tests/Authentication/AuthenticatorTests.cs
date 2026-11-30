@@ -17,7 +17,7 @@ namespace Kyrodan.HiDrive.Tests.Authentication
                 sut.GetAuthorizationCodeRequestUrl(new AuthorizationScope(AuthorizationRole.User,
                     AuthorizationPermission.ReadWrite));
 
-            var expected = $"https://www.hidrive.strato.com/oauth2/authorize?client_id={ClientConfiguration.ClientId}&response_type=code&scope=user,rw";
+            var expected = $"https://my.hidrive.com/client/authorize?client_id={TestCredentials.ClientId}&response_type=code&scope=user,rw";
             Assert.AreEqual(expected, result);
         }
 
@@ -30,7 +30,7 @@ namespace Kyrodan.HiDrive.Tests.Authentication
                 sut.GetAuthorizationCodeRequestUrl(new AuthorizationScope(AuthorizationRole.User,
                     AuthorizationPermission.ReadWrite), "http://localhost");
 
-            var expected = $"https://www.hidrive.strato.com/oauth2/authorize?client_id={ClientConfiguration.ClientId}&response_type=code&scope=user,rw&redirect_uri=http%3A%2F%2Flocalhost";
+            var expected = $"https://my.hidrive.com/client/authorize?client_id={TestCredentials.ClientId}&response_type=code&scope=user,rw&redirect_uri=http%3A%2F%2Flocalhost";
             Assert.AreEqual(expected, result);
         }
 
@@ -49,11 +49,11 @@ namespace Kyrodan.HiDrive.Tests.Authentication
         {
             var sut = GetValidAuthenticator();
 
-            var result = await sut.AuthenticateByRefreshTokenAsync(ClientConfiguration.RefreshToken);
+            var result = await sut.AuthenticateByRefreshTokenAsync(TestCredentials.RefreshToken);
 
             Assert.IsNotNull(result);
             Assert.AreEqual("Bearer", result.TokenType);
-            Assert.AreEqual(ClientConfiguration.RefreshToken, result.RefreshToken);
+            Assert.AreEqual(TestCredentials.RefreshToken, result.RefreshToken);
             Assert.IsNotNull(result.AccessToken);
             Assert.IsNotNull(result.ExpiresIn);
         }
@@ -81,11 +81,11 @@ namespace Kyrodan.HiDrive.Tests.Authentication
         [TestMethod]
         public async Task AuthenticateByRefreshTokenWithInvalidClientId()
         {
-            var sut = new HiDriveAuthenticator("invalid_id", ClientConfiguration.ClientSecret);
+            var sut = new HiDriveAuthenticator("invalid_id", TestCredentials.ClientSecret);
 
             try
             {
-                var result = await sut.AuthenticateByRefreshTokenAsync(ClientConfiguration.RefreshToken);
+                var result = await sut.AuthenticateByRefreshTokenAsync(TestCredentials.RefreshToken);
                 Assert.Fail("AuthenticationException expected");
             }
             catch (AuthenticationException ex)
@@ -101,11 +101,11 @@ namespace Kyrodan.HiDrive.Tests.Authentication
         [TestMethod]
         public async Task AuthenticateByRefreshTokenWithInvalidClientSecret()
         {
-            var sut = new HiDriveAuthenticator(ClientConfiguration.ClientId, "invalid_secret");
+            var sut = new HiDriveAuthenticator(TestCredentials.ClientId, "invalid_secret");
 
             try
             {
-                var result = await sut.AuthenticateByRefreshTokenAsync(ClientConfiguration.RefreshToken);
+                var result = await sut.AuthenticateByRefreshTokenAsync(TestCredentials.RefreshToken);
                 Assert.Fail("AuthenticationException expected");
             }
             catch (AuthenticationException ex)
@@ -144,7 +144,7 @@ namespace Kyrodan.HiDrive.Tests.Authentication
         public async Task AuthenticateRequestWithBeingAuthenticated()
         {
             var sut = GetValidAuthenticator();
-            var token = await sut.AuthenticateByRefreshTokenAsync(ClientConfiguration.RefreshToken);
+            var token = await sut.AuthenticateByRefreshTokenAsync(TestCredentials.RefreshToken);
 
             var message = new HttpRequestMessage();
             await sut.AuthenticateRequestAsync(message);
@@ -156,7 +156,7 @@ namespace Kyrodan.HiDrive.Tests.Authentication
 
         protected IHiDriveAuthenticator GetValidAuthenticator()
         {
-            return new HiDriveAuthenticator(ClientConfiguration.ClientId, ClientConfiguration.ClientSecret);
+            return new HiDriveAuthenticator(TestCredentials.ClientId, TestCredentials.ClientSecret);
         }
     }
 }

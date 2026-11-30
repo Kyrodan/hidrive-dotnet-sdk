@@ -9,7 +9,6 @@ namespace Kyrodan.HiDrive.Requests
         public SendStreamRequest(string requestUrl, IBaseClient client)
             : base(requestUrl, client)
         {
-            this.Method = "POST";
         }
 
         public async Task<T> ExecuteAsync(Stream content)

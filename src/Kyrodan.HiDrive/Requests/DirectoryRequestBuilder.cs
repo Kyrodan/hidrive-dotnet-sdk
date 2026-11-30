@@ -2,13 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Kyrodan.HiDrive.Models;
-using Kyrodan.HiDrive.Serialization;
 
 namespace Kyrodan.HiDrive.Requests
 {
     internal class DirectoryRequestBuilder : BaseRequestBuilder, IDirectoryRequestBuilder
     {
-        public DirectoryRequestBuilder(string requestUrl, IBaseClient client) 
+        public DirectoryRequestBuilder(string requestUrl, IBaseClient client)
             : base(requestUrl, client)
         {
         }
@@ -16,20 +15,10 @@ namespace Kyrodan.HiDrive.Requests
         public IRequest<DirectoryItem> Get(string path = null, string pid = null, IEnumerable<DirectoryMember> members = null, IEnumerable<string> fields = null, int? offset = null, int? limit = null,
             string snapshot = null)
         {
+            var request = CreateGetRequest(this.RequestUrl, members, fields, offset, limit, snapshot);
 
-            var request = new Request<DirectoryItem>(this.RequestUrl, this.Client);
-
-            if (path != null) request.QueryOptions.Add(new KeyValuePair<string, string>("path", Uri.EscapeDataString(path)));
-            if (pid != null) request.QueryOptions.Add(new KeyValuePair<string, string>("pid", pid));
-            if (fields != null) request.QueryOptions.Add(new KeyValuePair<string, string>("fields", string.Join(",", fields)));
-            if (members != null) request.QueryOptions.Add(new KeyValuePair<string, string>("members", string.Join(",", members.Select(GetMemberString))));
-            if (limit != null)
-            {
-                request.QueryOptions.Add(offset != null
-                    ? new KeyValuePair<string, string>("limit", string.Format("{0},{1}", offset.Value, limit.Value))
-                    : new KeyValuePair<string, string>("limit", limit.Value.ToString()));
-            }
-            if (snapshot != null) request.QueryOptions.Add(new KeyValuePair<string, string>("snapshot", snapshot));
+            request.AddQueryOption("path", path);
+            request.AddQueryOption("pid", pid);
 
             return request;
         }
@@ -37,120 +26,75 @@ namespace Kyrodan.HiDrive.Requests
         public IRequest<DirectoryItem> GetHome(IEnumerable<DirectoryMember> members = null, IEnumerable<string> fields = null, int? offset = null, int? limit = null,
             string snapshot = null)
         {
-            var request = new Request<DirectoryItem>(this.AppendSegmentToRequestUrl("home"), this.Client);
-
-            if (fields != null) request.QueryOptions.Add(new KeyValuePair<string, string>("fields", string.Join(",", fields)));
-            if (members != null) request.QueryOptions.Add(new KeyValuePair<string, string>("members", string.Join(",", members.Select(GetMemberString))));
-            if (limit != null)
-            {
-                request.QueryOptions.Add(offset != null
-                    ? new KeyValuePair<string, string>("limit", string.Format("{0},{1}", offset.Value, limit.Value))
-                    : new KeyValuePair<string, string>("limit", limit.Value.ToString()));
-            }
-            if (snapshot != null) request.QueryOptions.Add(new KeyValuePair<string, string>("snapshot", snapshot));
-
-            return request;
+            return CreateGetRequest(this.AppendSegmentToRequestUrl("home"), members, fields, offset, limit, snapshot);
         }
 
         public IRequest<DirectoryItem> Copy(string sourcePath = null, string sourceId = null, string destPath = null, string destId = null,
             string snapshot = null)
         {
-            var request = new Request<DirectoryItem>(this.AppendSegmentToRequestUrl("copy"), this.Client)
-            {
-                Method = "POST"
-            };
-
-            if (sourcePath != null) request.QueryOptions.Add(new KeyValuePair<string, string>("src", Uri.EscapeDataString(sourcePath)));
-            if (sourceId != null) request.QueryOptions.Add(new KeyValuePair<string, string>("src_id", sourceId));
-            if (destPath != null) request.QueryOptions.Add(new KeyValuePair<string, string>("dst", Uri.EscapeDataString(destPath)));
-            if (destId != null) request.QueryOptions.Add(new KeyValuePair<string, string>("dst_id", destId));
-            if (snapshot != null) request.QueryOptions.Add(new KeyValuePair<string, string>("snapshot", snapshot));
-
-            return request;
+            return CreateTransferRequest<DirectoryItem>("copy", sourcePath, sourceId, destPath, destId, snapshot);
         }
 
         public IRequest<DirectoryItem> Move(string sourcePath = null, string sourceId = null, string destPath = null, string destId = null)
         {
-            var request = new Request<DirectoryItem>(this.AppendSegmentToRequestUrl("move"), this.Client)
-            {
-                Method = "POST"
-            };
-
-            if (sourcePath != null) request.QueryOptions.Add(new KeyValuePair<string, string>("src", Uri.EscapeDataString(sourcePath)));
-            if (sourceId != null) request.QueryOptions.Add(new KeyValuePair<string, string>("src_id", sourceId));
-            if (destPath != null) request.QueryOptions.Add(new KeyValuePair<string, string>("dst", Uri.EscapeDataString(destPath)));
-            if (destId != null) request.QueryOptions.Add(new KeyValuePair<string, string>("dst_id", destId));
-
-            return request;
+            return CreateTransferRequest<DirectoryItem>("move", sourcePath, sourceId, destPath, destId);
         }
 
         public IRequest<DirectoryItem> Rename(string path = null, string pid = null, string name = null)
         {
-            var request = new Request<DirectoryItem>(this.AppendSegmentToRequestUrl("rename"), this.Client)
-            {
-                Method = "POST"
-            };
-
-            if (path != null) request.QueryOptions.Add(new KeyValuePair<string, string>("path", Uri.EscapeDataString(path)));
-            if (pid != null) request.QueryOptions.Add(new KeyValuePair<string, string>("pid", pid));
-            if (name != null) request.QueryOptions.Add(new KeyValuePair<string, string>("name", Uri.EscapeDataString(name)));
-
-            return request;
+            return CreateRenameRequest<DirectoryItem>(path, pid, name);
         }
 
         public IRequest<DirectoryItem> Create(string path = null, string pid = null)
         {
-            var request = new Request<DirectoryItem>(this.RequestUrl, this.Client)
-            {
-                Method = "POST"
-            };
+            var request = new Request<DirectoryItem>(this.RequestUrl, this.Client) { Method = "POST" };
 
-            if (path != null) request.QueryOptions.Add(new KeyValuePair<string, string>("path", Uri.EscapeDataString(path)));
-            if (pid != null) request.QueryOptions.Add(new KeyValuePair<string, string>("pid", pid));
+            request.AddQueryOption("path", path);
+            request.AddQueryOption("pid", pid);
 
             return request;
         }
 
         public IRequest Delete(string path = null, string pid = null, bool? isRecursive = null)
         {
-            var request = new Request(this.RequestUrl, this.Client)
-            {
-                Method = "DELETE"
-            };
+            var request = new Request(this.RequestUrl, this.Client) { Method = "DELETE" };
 
-            if (path != null) request.QueryOptions.Add(new KeyValuePair<string, string>("path", Uri.EscapeDataString(path)));
-            if (pid != null) request.QueryOptions.Add(new KeyValuePair<string, string>("pid", pid));
-            if (isRecursive.HasValue) request.QueryOptions.Add(new KeyValuePair<string, string>("recursive", isRecursive.Value.ToJsonBool()));
+            request.AddQueryOption("path", path);
+            request.AddQueryOption("pid", pid);
+            if (isRecursive.HasValue) request.AddQueryOption("recursive", isRecursive.Value ? "true" : "false");
+
+            return request;
+        }
+
+        private Request<DirectoryItem> CreateGetRequest(string url, IEnumerable<DirectoryMember> members, IEnumerable<string> fields, int? offset, int? limit, string snapshot)
+        {
+            var request = new Request<DirectoryItem>(url, this.Client);
+
+            if (fields != null) request.AddQueryOption("fields", string.Join(",", fields));
+            if (members != null) request.AddQueryOption("members", string.Join(",", members.Select(GetMemberString)));
+            if (limit != null) request.AddQueryOption("limit", offset != null ? offset.Value + "," + limit.Value : limit.Value.ToString());
+            request.AddQueryOption("snapshot", snapshot);
 
             return request;
         }
 
         private static string GetMemberString(DirectoryMember member)
         {
-            string memberString;
-
             switch (member)
             {
                 case DirectoryMember.All:
-                    memberString = "all";
-                    break;
+                    return "all";
                 case DirectoryMember.None:
-                    memberString = "none";
-                    break;
+                    return "none";
                 case DirectoryMember.Directory:
-                    memberString = "dir";
-                    break;
+                    return "dir";
                 case DirectoryMember.File:
-                    memberString = "file";
-                    break;
+                    return "file";
                 case DirectoryMember.Symlink:
-                    memberString = "symlink";
-                    break;
+                    return "symlink";
                 default:
                     throw new NotImplementedException();
             }
-
-            return memberString;
         }
     }
 }

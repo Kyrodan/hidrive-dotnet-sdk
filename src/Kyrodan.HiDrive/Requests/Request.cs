@@ -18,7 +18,6 @@ namespace Kyrodan.HiDrive.Requests
         public async Task<T> ExecuteAsync(CancellationToken cancellationToken)
         {
             var retrievedEntity = await this.SendAsync<T>(null, cancellationToken).ConfigureAwait(false);
-            //this.InitializeCollectionProperties(retrievedEntity);
             return retrievedEntity;
         }
 
@@ -39,7 +38,6 @@ namespace Kyrodan.HiDrive.Requests
         public async Task ExecuteAsync(CancellationToken cancellationToken)
         {
             await this.SendAsync(null, cancellationToken).ConfigureAwait(false);
-            //this.InitializeCollectionProperties(retrievedEntity);
         }
 
     }

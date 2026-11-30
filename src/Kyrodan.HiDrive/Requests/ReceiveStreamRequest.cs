@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,7 +19,7 @@ namespace Kyrodan.HiDrive.Requests
 
         public async Task<Stream> ExecuteAsync(CancellationToken cancellationToken)
         {
-            var retrievedStream = await this.SendStreamAsync(null, cancellationToken).ConfigureAwait(false);
+            var retrievedStream = await this.SendStreamAsync(null, cancellationToken, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
             return retrievedStream;
         }
     }

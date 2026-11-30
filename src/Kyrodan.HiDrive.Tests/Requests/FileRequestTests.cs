@@ -45,14 +45,12 @@ namespace Kyrodan.HiDrive.Tests.Requests
 
             // Act
             var sut = Client.File.Download(TestFolder + "/" + filename, HomeId);
-            var result = await sut.ExecuteAsync();
+            var result = new MemoryStream();
+            using (var downloaded = await sut.ExecuteAsync())
+                await downloaded.CopyToAsync(result); // the download is streamed, so it has no Length
 
             // Assert
-            Assert.AreEqual(content.LongLength, result.Length);
-            for (var i = 0; i < content.LongLength; i++)
-            {
-                Assert.AreEqual(content[i], result.ReadByte());
-            }
+            CollectionAssert.AreEqual(content, result.ToArray());
 
         }
 

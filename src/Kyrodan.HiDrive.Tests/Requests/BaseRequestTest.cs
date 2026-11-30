@@ -26,8 +26,8 @@ namespace Kyrodan.HiDrive.Tests.Requests
 
         static BaseRequestTest()
         {
-            Authenticator = new HiDriveAuthenticator(ClientConfiguration.ClientId, ClientConfiguration.ClientSecret);
-            Authenticator.AuthenticateByRefreshTokenAsync(ClientConfiguration.RefreshToken).Wait();
+            Authenticator = new HiDriveAuthenticator(TestCredentials.ClientId, TestCredentials.ClientSecret);
+            Authenticator.AuthenticateByRefreshTokenAsync(TestCredentials.RefreshToken).Wait();
         }
 
         protected static HiDriveClient CreateClient()

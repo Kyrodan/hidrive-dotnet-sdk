@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+# The live tests share one HiDrive account: never run two builds at once.
+concurrency:
+  group: hidrive-live-tests
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      HIDRIVE_CLIENTID: ${{ secrets.HIDRIVE_CLIENTID }}
+      HIDRIVE_CLIENTSECRET: ${{ secrets.HIDRIVE_CLIENTSECRET }}
+      HIDRIVE_REFRESHTOKEN: ${{ secrets.HIDRIVE_REFRESHTOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      # Tag v1.2.3 builds version 1.2.3, everything else <VersionPrefix>-unstable.<run>
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "VERSION_ARGS=-p:Version=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          else
+            echo "VERSION_ARGS=-p:VersionSuffix=unstable.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: dotnet build Kyrodan.HiDriveSdk.sln -c Release $VERSION_ARGS
+
+      # Without credentials (e.g. pull requests from forks) only the offline tests run
+      - name: Test
+        run: |
+          if [ -n "$HIDRIVE_REFRESHTOKEN" ]; then
+            dotnet test src/Kyrodan.HiDrive.Tests -c Release --no-build
+          else
+            echo "::warning::HiDrive secrets not available, running offline tests only"
+            dotnet test src/Kyrodan.HiDrive.Tests -c Release --no-build \
+              --filter "FullyQualifiedName~EndpointTests|FullyQualifiedName~HiDriveClientTimeoutTests|FullyQualifiedName~AuthorizationScopeTests|FullyQualifiedName~OfflineRequestTests"
+          fi
+
+      - name: Pack
+        run: |
+          dotnet pack src/Kyrodan.HiDrive -c Release --no-build $VERSION_ARGS -o dist \
+            -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg
+
+      # ZIP for the GitHub release: publish also copies Newtonsoft.Json.dll, deps.json is only needed by apps
+      - name: ZIP
+        run: |
+          dotnet publish src/Kyrodan.HiDrive -c Release --no-build $VERSION_ARGS -o publish
+          rm publish/*.deps.json
+          (cd publish && zip -r "$GITHUB_WORKSPACE/dist/Kyrodan.HiDriveSDK.zip" .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish to NuGet
+        run: dotnet nuget push "dist/*.nupkg" -k "${{ secrets.NUGET_API_KEY }}" -s https://api.nuget.org/v3/index.json --skip-duplicate
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A tag with a suffix (v1.0.0-beta.1) is a pre-release, on NuGet as well (automatically)
+        run: |
+          PRERELEASE=""
+          [[ "$GITHUB_REF_NAME" == *-* ]] && PRERELEASE="--prerelease"
+          gh release create "$GITHUB_REF_NAME" dist/Kyrodan.HiDriveSDK.zip --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" $PRERELEASE

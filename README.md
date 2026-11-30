@@ -2,19 +2,18 @@
 [![GitHub release](https://img.shields.io/github/release/Kyrodan/hidrive-dotnet-sdk.svg)](https://github.com/Kyrodan/hidrive-dotnet-sdk/releases/latest)
 [![NuGet](https://img.shields.io/nuget/v/Kyrodan.HiDriveSDK.svg)](https://www.nuget.org/packages/Kyrodan.HiDriveSDK/)
 [![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://raw.githubusercontent.com/Kyrodan/hidrive-dotnet-sdk/master/LICENSE)
-[![Build status](https://ci.appveyor.com/api/projects/status/xfjn3pxoancr5l7t?svg=true)](https://ci.appveyor.com/project/Kyrodan/hidrive-dotnet-sdk)
+[![CI](https://github.com/Kyrodan/hidrive-dotnet-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/Kyrodan/hidrive-dotnet-sdk/actions/workflows/ci.yml)
 
 
 ## Introduction
 
 The [HiDrive .Net SDK](https://github.com/Kyrodan/hidrive-dotnet-sdk) lets you easily integrate HiDrive into your C# App.
-It wraps the [HiDrive REST API](https://dev.strato.com/hidrive/).
+It wraps the [HiDrive REST API](https://developer.hidrive.com/).
 
-The HiDrive SDK is built as a Portable Class Library and targets the following frameworks: 
+The HiDrive SDK targets .NET Standard 2.0 and runs on:
 
-* .NET 4.5.1 
-* .NET for Windows Store apps 
-* Windows Phone 8.1 and higher
+* .NET 5 and higher, .NET Core 2.0 and higher
+* .NET Framework 4.6.2 and higher (4.7.2 or higher recommended)
  
 
 ## Installation
@@ -29,8 +28,8 @@ To install the HiDrive SDK via NuGet
 
 ### 1. Register your app
 
-Register your app [here](https://dev.strato.com/hidrive/get_key) to get an API Key. 
-Please choose the right API Key type and Redirect URI. For detailed information see [here](https://dev.strato.com/hidrive/content.php?r=150--OAuth2-Authentication).
+Register your app [here](https://developer.hidrive.com/get-api-key/) to get an API Key. 
+Please choose the right API Key type and Redirect URI. For detailed information see [here](https://developer.hidrive.com/oauth2-endpoints/).
 
 ### 2. Authorizing your app for your HiDrive account
 ```csharp
@@ -47,7 +46,7 @@ var code = YourAuthorizationUi.GetCode(authorizationUrl);
 var token = await authenticator.AuthenticateByAuthorizationCodeAsync(code);
 ```
 Now you have a valid token. 
-Store `toke.RefreshToken` to create an authenticated HiDriveClient later.
+Store `token.RefreshToken` to create an authenticated HiDriveClient later.
 
 ### 3. Create authenticated HiDriveClient object
 
@@ -55,14 +54,30 @@ If you have a Refresh Token you can authenticate to HiDrive and create a `HiDriv
 
 ```csharp
 var authenticator = new HiDriveAuthenticator("appId", "appSecret");
-authenticator.AuthenticateByRefreshTokenAsync(refreshToken);
+await authenticator.AuthenticateByRefreshTokenAsync(refreshToken);
 
 var client = new HiDriveClient(authenticator);
 ```
 
+Optional settings, only needed if HiDrive changes its URLs again or uploads/downloads take longer than 100 seconds:
+
+```csharp
+var authenticator = new HiDriveAuthenticator("appId", "appSecret")
+{
+    AuthorizationEndpoint = "https://my.hidrive.com/client/authorize", // default
+    TokenEndpoint = "https://my.hidrive.com/oauth2/token",             // default
+};
+
+var client = new HiDriveClient(authenticator)
+{
+    ApiEndpoint = "https://api.hidrive.strato.com/2.1", // default
+    Timeout = TimeSpan.FromMinutes(5),                  // default: 100 seconds
+};
+```
+
 ### 4. Make requests
 
-The `HiDrive .Net SDK` follows the documented API endpoints - see [API-Refrence](https://dev.strato.com/hidrive/content.php?r=115-reference).
+The `HiDrive .Net SDK` follows the documented API endpoints - see [API-Refrence](https://developer.hidrive.com/http-api-reference/).
 
 Get current user data:
 ```csharp
@@ -113,10 +128,52 @@ var file = await client.File
                        .ExecuteAsync(stream);
 ```
 
+## Running the tests
+
+Most tests call the real HiDrive API and need your credentials as environment variables:
+
+```
+HIDRIVE_CLIENTID=...
+HIDRIVE_CLIENTSECRET=...
+HIDRIVE_REFRESHTOKEN=...
+```
+
+Instead of setting them, you can put these lines in a `.env` file in the repository root (it is git-ignored).
+Environment variables take precedence over `.env`.
+
+### Creating the `.env` file
+
+`src/Kyrodan.HiDrive.TestPreparation` gets the Refresh Token for you and writes the `.env` file.
+
+**Requirement:** an API Key of type **Native** ([get one here](https://developer.hidrive.com/get-api-key/)). Other key types are not supported: HiDrive would redirect to their registered Redirect URI instead of the local port the tool listens on.
+
+Run it from the repository root:
+
+```
+dotnet run --project src\Kyrodan.HiDrive.TestPreparation
+```
+
+Or in Visual Studio: set `Kyrodan.HiDrive.TestPreparation` as startup project and press F5.
+
+1. Enter the **Client ID** and **Client Secret** of your HiDrive API Key.
+   If `.env` already contains `HIDRIVE_CLIENTID` and `HIDRIVE_CLIENTSECRET`, the tool uses them and skips this step, so only the Refresh Token is renewed.
+2. Your browser opens the HiDrive login. Log in and grant access within 5 minutes.
+3. HiDrive redirects the browser to a local port the tool listens on (e.g. `http://127.0.0.1:49215/`). The browser shows "Authorization successful" and the tool receives the code by itself.
+4. The tool shows the Refresh Token, writes `.env` next to `Kyrodan.HiDriveSdk.sln` and exits.
+
+If nothing arrives within 5 minutes, the tool stops with an error. The usual cause is a key that is not of type Native.
+
+The tool only updates the three `HIDRIVE_*` entries. All other lines in `.env` are kept.
+
 ## Ressources
-* [Changelog](CHANGELOG.md)
+* [Changelog](https://github.com/Kyrodan/hidrive-dotnet-sdk/blob/master/CHANGELOG.md)
 * [NuGet Package](https://www.nuget.org/packages/Kyrodan.HiDriveSDK/)
-* [HiDrive Developer Documentation](https://dev.strato.com/hidrive/)
+* [HiDrive Developer Documentation](https://developer.hidrive.com/)
+
+
+## Donate
+
+This SDK is developed alongside [KeeAnywhere](https://keeanywhere.de). If it is useful to you, you can support both via [keeanywhere.de/donate](https://keeanywhere.de/donate).
 
 
 ## License

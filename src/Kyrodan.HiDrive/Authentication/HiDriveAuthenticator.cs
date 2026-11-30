@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 
@@ -9,14 +10,47 @@ namespace Kyrodan.HiDrive.Authentication
 {
     public class HiDriveAuthenticator : IHiDriveAuthenticator
     {
-        public const string OAuthUrl = "https://www.hidrive.strato.com/oauth2";
-        public const string AuthorizationUrl = OAuthUrl + "/authorize";
+        // Endpoints as documented at https://developer.hidrive.com/oauth2-endpoints/
+        public const string OAuthUrl = "https://my.hidrive.com/oauth2";
+        public const string AuthorizationUrl = "https://my.hidrive.com/client/authorize";
         public const string TokenUrl = OAuthUrl + "/token";
 
 
         private readonly string _clientId;
         private readonly string _clientSecret;
-        private readonly Func<HttpClientHandler> _httpClientHandlerFactory;
+        // One client for all token requests: reuses connections
+        private readonly HttpClient _httpClient;
+        // Only one refresh at a time when parallel requests find the token expired
+        private readonly SemaphoreSlim _refreshLock = new SemaphoreSlim(1, 1);
+        private string _authorizationEndpoint = AuthorizationUrl;
+        private string _tokenEndpoint = TokenUrl;
+
+        /// <summary>
+        /// URL where the user logs in and grants access. Defaults to <see cref="AuthorizationUrl"/>.
+        /// </summary>
+        public string AuthorizationEndpoint
+        {
+            get { return _authorizationEndpoint; }
+            set { _authorizationEndpoint = ValidateUrl(value, "AuthorizationEndpoint"); }
+        }
+
+        /// <summary>
+        /// URL to exchange an authorization code or refresh token for an access token. Defaults to <see cref="TokenUrl"/>.
+        /// </summary>
+        public string TokenEndpoint
+        {
+            get { return _tokenEndpoint; }
+            set { _tokenEndpoint = ValidateUrl(value, "TokenEndpoint"); }
+        }
+
+        internal static string ValidateUrl(string value, string name)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(value, UriKind.Absolute, out uri) || (uri.Scheme != "https" && uri.Scheme != "http"))
+                throw new ArgumentException("Must be an absolute http(s) URL.", name);
+
+            return value.TrimEnd('/');
+        }
 
         public HiDriveAuthenticator(string clientId, string clientSecret, Func<HttpClientHandler> httpClientHandlerFactory = null)
         {
@@ -25,7 +59,7 @@ namespace Kyrodan.HiDrive.Authentication
 
             _clientId = clientId;
             _clientSecret = clientSecret;
-            _httpClientHandlerFactory = httpClientHandlerFactory != null ? httpClientHandlerFactory : () => new HttpClientHandler();
+            _httpClient = new HttpClient(httpClientHandlerFactory != null ? httpClientHandlerFactory() : new HttpClientHandler());
         }
 
         public OAuth2Token Token { get; private set; }
@@ -34,7 +68,7 @@ namespace Kyrodan.HiDrive.Authentication
         {
             if (request == null) throw new ArgumentNullException("request");
 
-            var token = await GetValidToken();
+            var token = await GetValidToken().ConfigureAwait(false);
 
             request.Headers.Add("Authorization", (!string.IsNullOrEmpty(token.TokenType) ? token.TokenType : "Bearer")  + " " + token.AccessToken);
         }
@@ -51,7 +85,7 @@ namespace Kyrodan.HiDrive.Authentication
                     {"refresh_token", refreshToken},
                 };
 
-            Token = await RequestTokenAsync(parameters);
+            Token = await RequestTokenAsync(parameters).ConfigureAwait(false);
 
             return Token;
         }
@@ -68,7 +102,7 @@ namespace Kyrodan.HiDrive.Authentication
                 {"code", code},
             };
 
-            Token = await RequestTokenAsync(parameters);
+            Token = await RequestTokenAsync(parameters).ConfigureAwait(false);
 
             return Token;
         }
@@ -103,7 +137,12 @@ namespace Kyrodan.HiDrive.Authentication
                 }
             }
 
-            return code;
+            // Without a redirect URI ("oob") HiDrive puts the code into the fragment: ...#code/a1BCD2EF
+            const string fragmentPrefix = "#code/";
+            if (code == null && url.Fragment.StartsWith(fragmentPrefix, StringComparison.Ordinal))
+                code = Uri.UnescapeDataString(url.Fragment.Substring(fragmentPrefix.Length));
+
+            return string.IsNullOrEmpty(code) ? null : code;
         }
 
         public string GetAuthorizationCodeRequestUrl(AuthorizationScope scope, string redirectUri = null)
@@ -111,7 +150,7 @@ namespace Kyrodan.HiDrive.Authentication
             var uriString =
                 string.Format(
                     "{0}?client_id={1}&response_type=code&scope={2}",
-                    AuthorizationUrl, _clientId, scope);
+                    _authorizationEndpoint, _clientId, scope);
 
             if (!string.IsNullOrEmpty(redirectUri))
                 uriString += "&redirect_uri=" + Uri.EscapeDataString(redirectUri);
@@ -128,25 +167,35 @@ namespace Kyrodan.HiDrive.Authentication
                     Description = "No token provided. Please authenticate first."
                 });
 
-            if (Token.IsValid)
-                return Token;
+            var token = Token;
+            if (token.IsValid)
+                return token;
 
-            var token = await AuthenticateByRefreshTokenAsync(Token.RefreshToken);
+            await _refreshLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                // another request may have refreshed while this one waited
+                token = Token;
+                if (token.IsValid)
+                    return token;
 
-            return token;
+                return await AuthenticateByRefreshTokenAsync(token.RefreshToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _refreshLock.Release();
+            }
         }
 
         private async Task<OAuth2Token> RequestTokenAsync(IDictionary<string, string> parameters)
         {
-            using (var httpClient = new HttpClient(_httpClientHandlerFactory()))
+            using (var content = new FormUrlEncodedContent(parameters))
+            using (var response = await _httpClient.PostAsync(_tokenEndpoint, content).ConfigureAwait(false))
             {
-                var content = new FormUrlEncodedContent(parameters);
-                var response = await httpClient.PostAsync(TokenUrl, content);
-
-                var responseString = await response.Content.ReadAsStringAsync();
+                var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
                 if (response.StatusCode != HttpStatusCode.OK)
-                    throw new AuthenticationException(JsonConvert.DeserializeObject<AuthenticationError>(responseString));
+                    throw new AuthenticationException(ParseError(response.StatusCode, responseString));
 
                 var token = JsonConvert.DeserializeObject<OAuth2Token>(responseString);
 
@@ -160,6 +209,21 @@ namespace Kyrodan.HiDrive.Authentication
 
                 return token;
             }
+        }
+
+        // Bodies that are not JSON (e.g. an HTML page from a proxy) or empty keep the status code.
+        private static AuthenticationError ParseError(HttpStatusCode statusCode, string body)
+        {
+            AuthenticationError error = null;
+            try
+            {
+                error = JsonConvert.DeserializeObject<AuthenticationError>(body ?? "");
+            }
+            catch (JsonException)
+            {
+            }
+
+            return error ?? new AuthenticationError { Error = ((int)statusCode).ToString(), Description = body };
         }
     }
 }

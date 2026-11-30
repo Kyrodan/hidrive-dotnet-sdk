@@ -13,7 +13,11 @@ namespace Kyrodan.HiDrive
         public const string ApiUrl = "https://api.hidrive.strato.com/2.1";
 
         private readonly IHiDriveAuthenticator _authenticator;
-        private readonly Func<HttpClientHandler> _httpClientHandlerFactory;
+        // One client for all requests: reuses connections instead of a new TCP and TLS handshake per request.
+        // Its own timeout is off, the per-request timeout below is applied with a CancellationToken.
+        private readonly HttpClient _httpClient;
+        private TimeSpan _timeout = TimeSpan.FromSeconds(100); // same default as HttpClient
+        private string _apiEndpoint = ApiUrl;
 
 
         public HiDriveClient(IHiDriveAuthenticator authenticator , Func<HttpClientHandler> httpClientHandlerFactory = null)
@@ -21,14 +25,33 @@ namespace Kyrodan.HiDrive
             if (authenticator == null) throw new ArgumentNullException("authenticator");
 
             _authenticator = authenticator;
-            _httpClientHandlerFactory = httpClientHandlerFactory != null ? httpClientHandlerFactory : () => new HttpClientHandler();
+            var handler = httpClientHandlerFactory != null ? httpClientHandlerFactory() : new HttpClientHandler();
+            _httpClient = new HttpClient(handler) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
         }
 
-        private HttpClient CreateClient()
+        /// <summary>
+        /// Gets or sets the timeout for each request, including the full upload or download. Defaults to 100 seconds.
+        /// Use <see cref="System.Threading.Timeout.InfiniteTimeSpan"/> to disable the timeout.
+        /// </summary>
+        public TimeSpan Timeout
         {
-            var clientHandler = _httpClientHandlerFactory();
-            var client = new HttpClient(clientHandler);
-            return client;
+            get { return _timeout; }
+            set
+            {
+                if (value != System.Threading.Timeout.InfiniteTimeSpan && (value <= TimeSpan.Zero || value.TotalMilliseconds > int.MaxValue))
+                    throw new ArgumentOutOfRangeException("value");
+
+                _timeout = value;
+            }
+        }
+
+        /// <summary>
+        /// Base URL of the HiDrive REST API. Defaults to <see cref="ApiUrl"/>.
+        /// </summary>
+        public string ApiEndpoint
+        {
+            get { return _apiEndpoint; }
+            set { _apiEndpoint = HiDriveAuthenticator.ValidateUrl(value, "ApiEndpoint"); }
         }
 
 
@@ -36,14 +59,14 @@ namespace Kyrodan.HiDrive
         {
             get
             {
-                return new DirectoryRequestBuilder(ApiUrl + "/dir", this);
+                return new DirectoryRequestBuilder(_apiEndpoint + "/dir", this);
             }
         }
 
         public IFileRequestBuilder File {
             get
             {
-                return new FileRequestBuilder(ApiUrl + "/file", this);
+                return new FileRequestBuilder(_apiEndpoint + "/file", this);
             }
         }
 
@@ -51,24 +74,44 @@ namespace Kyrodan.HiDrive
         {
             get
             {
-                return new UserRequestBuilder(ApiUrl + "/user", this);
+                return new UserRequestBuilder(_apiEndpoint + "/user", this);
             }
         }
 
-        public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+        public Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
         {
-            return await this.SendAsync(request, HttpCompletionOption.ResponseContentRead, CancellationToken.None);
+            return this.SendAsync(request, HttpCompletionOption.ResponseContentRead, CancellationToken.None);
         }
 
         public async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, HttpCompletionOption completionOption, CancellationToken cancellationToken)
         {
-            using (var client = CreateClient())
-            {
-                request.Headers.Accept.Add(MediaTypeWithQualityHeaderValue.Parse("application/json"));
-                request.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-8"));
+            request.Headers.Accept.Add(MediaTypeWithQualityHeaderValue.Parse("application/json"));
+            request.Headers.AcceptCharset.Add(new StringWithQualityHeaderValue("utf-8"));
 
-                return await client.SendAsync(request, completionOption, cancellationToken);
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (_timeout != System.Threading.Timeout.InfiniteTimeSpan)
+                cts.CancelAfter(_timeout);
+
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.SendAsync(request, completionOption, cts.Token).ConfigureAwait(false);
             }
+            catch
+            {
+                cts.Dispose();
+                throw;
+            }
+
+            if (completionOption == HttpCompletionOption.ResponseContentRead)
+            {
+                cts.Dispose();
+                return response;
+            }
+
+            // The body is still being read by the caller: the timeout keeps running and aborts it by disposing the response.
+            cts.Token.Register(response.Dispose);
+            return response;
         }
 
         public Task AuthenticateRequestAsync(HttpRequestMessage request)

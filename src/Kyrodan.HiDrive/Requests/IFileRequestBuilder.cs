@@ -4,9 +4,6 @@ namespace Kyrodan.HiDrive.Requests
 {
     public interface IFileRequestBuilder
     {
-        //IFileRequest Request();
-        //IFileRequest Request(IEnumerable<KeyValuePair<string, string>> additionalParameters);
-
         IReceiveStreamRequest Download(string path = null, string pid = null, string snapshot = null);
 
         ISendStreamRequest<FileItem> Upload(string name, string dir = null, string dir_id = null, UploadMode mode = UploadMode.CreateOnly);

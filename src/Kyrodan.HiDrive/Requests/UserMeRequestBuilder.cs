@@ -14,8 +14,7 @@ namespace Kyrodan.HiDrive.Requests
         {
             var request = new Request<User>(this.RequestUrl, this.Client);
 
-            if (fields != null)
-                request.QueryOptions.Add(new KeyValuePair<string, string>("fields", string.Join(",", fields)));
+            if (fields != null) request.AddQueryOption("fields", string.Join(",", fields));
 
             return request;
         }
