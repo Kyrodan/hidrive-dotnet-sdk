@@ -77,6 +77,18 @@ jobs:
       contents: write
       id-token: write # NuGet trusted publishing (OIDC)
     steps:
+      - uses: actions/checkout@v7
+
+      # Release notes = CHANGELOG section of the version without suffix: v1.0.0-beta.2 gets all of "## 1.0.0"
+      - name: Release notes
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="${VERSION%%-*}" '/^## /{p=($2==v); next} p' CHANGELOG.md > release-notes.md
+          if ! grep -q . release-notes.md; then
+            echo "::error::No section '## ${VERSION%%-*}' in CHANGELOG.md"
+            exit 1
+          fi
+
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -103,4 +115,4 @@ jobs:
         run: |
           PRERELEASE=""
           [[ "$GITHUB_REF_NAME" == *-* ]] && PRERELEASE="--prerelease"
-          gh release create "$GITHUB_REF_NAME" dist/Kyrodan.HiDriveSDK.zip --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" $PRERELEASE
+          gh release create "$GITHUB_REF_NAME" dist/Kyrodan.HiDriveSDK.zip --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME" --notes-file release-notes.md $PRERELEASE
