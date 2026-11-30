@@ -23,9 +23,9 @@ jobs:
       HIDRIVE_CLIENTSECRET: ${{ secrets.HIDRIVE_CLIENTSECRET }}
       HIDRIVE_REFRESHTOKEN: ${{ secrets.HIDRIVE_REFRESHTOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -64,7 +64,7 @@ jobs:
           rm publish/*.deps.json
           (cd publish && zip -r "$GITHUB_WORKSPACE/dist/Kyrodan.HiDriveSDK.zip" .)
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: dist/
@@ -76,12 +76,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
