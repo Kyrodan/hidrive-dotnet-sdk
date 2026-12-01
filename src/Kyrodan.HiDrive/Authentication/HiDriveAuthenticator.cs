@@ -107,10 +107,18 @@ namespace Kyrodan.HiDrive.Authentication
                     {"refresh_token", refreshToken},
                 };
 
-            Token = await RequestTokenAsync(parameters).ConfigureAwait(false);
+            var token = await RequestTokenAsync(parameters).ConfigureAwait(false);
+            // keep using the old refresh token if HiDrive sends none
+            if (string.IsNullOrEmpty(token.RefreshToken))
+                token.RefreshToken = refreshToken;
 
-            return Token;
+            Token = token;
+            TokenRefreshed?.Invoke(this, token);
+
+            return token;
         }
+
+        public event EventHandler<OAuth2Token> TokenRefreshed;
 
         public async Task<OAuth2Token> AuthenticateByAuthorizationCodeAsync(string code)
         {

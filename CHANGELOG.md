@@ -18,6 +18,7 @@ First stable release. From now on versions follow [SemVer](https://semver.org/):
 * Missing response fields: `category`, `image` (`ImageInfo`), `parent`, `rshare`, `shareable` and `teamfolder` for directories and files, `email_login`, `email_pending`, `email_verified`, `has_password` and `folder` for users, `userid`, `alias` and `scope` for tokens.
 * `HiDriveAuthenticator.RevokeAsync` (log out) and `GetTokenInfoAsync`, with `RevokeEndpoint` and `TokenInfoEndpoint`.
 * `GetAuthorizationCodeRequestUrl` takes `state` and `language`.
+* `HiDriveAuthenticator.TokenRefreshed` is raised after every refresh, also the automatic ones. Store the `RefreshToken` it carries: HiDrive may issue a new one shortly before the old one expires. If HiDrive returns no refresh token, the previous one is kept.
 
 ### Fixed
 

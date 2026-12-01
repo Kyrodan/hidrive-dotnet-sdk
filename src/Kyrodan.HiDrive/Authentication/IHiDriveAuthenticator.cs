@@ -14,6 +14,13 @@ namespace Kyrodan.HiDrive.Authentication
 
         Task<OAuth2Token> AuthenticateByRefreshTokenAsync(string refreshToken);
 
+        /// <summary>
+        /// Raised after every successful refresh, also the automatic ones before a request.
+        /// HiDrive may return a new refresh token shortly before the old one expires:
+        /// store <see cref="OAuth2Token.RefreshToken"/> to stay logged in.
+        /// </summary>
+        event EventHandler<OAuth2Token> TokenRefreshed;
+
         Task<OAuth2Token> AuthenticateByAuthorizationCodeAsync(string code);
 
         string GetAuthorizationCodeFromResponseUrl(string url);

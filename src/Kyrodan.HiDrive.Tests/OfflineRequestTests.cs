@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -279,6 +280,22 @@ namespace Kyrodan.HiDrive.Tests
             Assert.AreEqual("https://my.hidrive.com/oauth2/revoke", handler.LastUri.AbsoluteUri);
             Assert.AreEqual("client_id=id&client_secret=secret&token=rt", handler.LastBody);
             Assert.IsNull(sut.Token);
+        }
+
+        [TestMethod]
+        public async Task Refresh_RaisesTokenRefreshedAndKeepsRefreshTokenIfNoneReturned()
+        {
+            var handler = new StubHandler(HttpStatusCode.OK, TokenJson.Replace("\"refresh_token\":\"rt\"", "\"refresh_token\":\"rt2\""));
+            var sut = new HiDriveAuthenticator("id", "secret", () => handler);
+            var refreshed = new List<string>();
+            sut.TokenRefreshed += (s, t) => refreshed.Add(t.RefreshToken);
+
+            await sut.AuthenticateByRefreshTokenAsync("rt"); // HiDrive returns a new refresh token
+            handler.Body = "{\"access_token\":\"at\",\"expires_in\":3600,\"token_type\":\"Bearer\"}";
+            await sut.AuthenticateByRefreshTokenAsync(sut.Token.RefreshToken); // HiDrive returns none
+
+            CollectionAssert.AreEqual(new[] { "rt2", "rt2" }, refreshed);
+            Assert.AreEqual("rt2", sut.Token.RefreshToken);
         }
 
         [TestMethod]
