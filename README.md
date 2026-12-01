@@ -181,3 +181,8 @@ This SDK is developed alongside [KeeAnywhere](https://keeanywhere.de). If it is 
 The source code is licensed under the [MIT license](https://github.com/Kyrodan/hidrive-dotnet-sdk/blob/master/LICENSE).
 
 
+## Trademark
+
+HiDrive is a trademark of STRATO GmbH. This SDK is not affiliated with or endorsed by STRATO. The HiDrive logo is used under the terms of the [HiDrive branding guidelines](https://developer.hidrive.com/branding/).
+
+

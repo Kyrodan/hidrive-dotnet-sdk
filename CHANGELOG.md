@@ -8,6 +8,7 @@ First stable release. From now on versions follow [SemVer](https://semver.org/):
 * Now targets .NET Standard 2.0 instead of PCL Profile111. **Breaking:** .NET Framework before 4.6.2, Windows 8 Store apps and Windows Phone 8.1 are no longer supported.
 * Newtonsoft.Json updated from 8.0.3 to 13.0.1.
 * The ZIP file of a GitHub release now also contains `Newtonsoft.Json.dll`.
+* Package icon is the current HiDrive logo from the official branding package.
 * Configurable endpoints: `HiDriveAuthenticator.AuthorizationEndpoint`, `HiDriveAuthenticator.TokenEndpoint` and `HiDriveClient.ApiEndpoint`.
 
 * Downloads are streamed instead of being loaded into memory first, so files larger than 2 GB work. The stream has no `Length` any more.
