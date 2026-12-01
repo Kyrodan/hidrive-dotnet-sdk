@@ -34,7 +34,10 @@ Please choose the right API Key type and Redirect URI. For detailed information 
 ### 2. Authorizing your app for your HiDrive account
 ```csharp
 var authenticator = new HiDriveAuthenticator("appId", "appSecret");
-var authorizationUrl = authenticator.GetAuthorizationCodeRequestUrl(new AuthorizationScope(AuthorizationRole.User, AuthorizationPermission.ReadWrite));
+var scope = new AuthorizationScope(AuthorizationRole.User, AuthorizationPermission.ReadWrite);
+// state: random value HiDrive returns with the code, compare it to reject forged redirects
+var state = Guid.NewGuid().ToString("N");
+var authorizationUrl = authenticator.GetAuthorizationCodeRequestUrl(scope, state: state);
 
 var code = YourAuthorizationUi.GetCode(authorizationUrl);
 // Alternative:
@@ -47,6 +50,11 @@ var token = await authenticator.AuthenticateByAuthorizationCodeAsync(code);
 ```
 Now you have a valid token. 
 Store `token.RefreshToken` to create an authenticated HiDriveClient later.
+It is valid for about 60 days; when it expires, `AuthenticateByRefreshTokenAsync` throws `AuthenticationException` and the user has to authorize again.
+
+To log out, revoke the refresh token: `await authenticator.RevokeAsync();`
+
+Only API keys with a client secret (types Native and Server) are supported. The flow for type Browser (`response_type=token`, no client secret) is meant for JavaScript in the browser and not available in this SDK.
 
 ### 3. Create authenticated HiDriveClient object
 
@@ -111,6 +119,13 @@ var members = new []{ DirectoryMember.Directory, DirectoryMember.File };
 var dir = await client.Directory
                       .Get("/some_path_inside_user_home", homeId, members, fields)
                       .ExecuteAsync();
+```
+
+HiDrive returns at most 5000 members per request. For larger directories request `DirectoryBaseItem.Fields.NumberOfMembers` and fetch the rest with `offset`:
+```csharp
+var next = await client.Directory
+                       .Get("/some_path_inside_user_home", homeId, members, fields, offset: 5000)
+                       .ExecuteAsync();
 ```
 
 Download a file:
@@ -179,5 +194,10 @@ This SDK is developed alongside [KeeAnywhere](https://keeanywhere.de). If it is 
 ## License
 
 The source code is licensed under the [MIT license](https://github.com/Kyrodan/hidrive-dotnet-sdk/blob/master/LICENSE).
+
+
+## Trademark
+
+HiDrive is a trademark of STRATO GmbH. This SDK is not affiliated with or endorsed by STRATO. The HiDrive logo is used under the terms of the [HiDrive branding guidelines](https://developer.hidrive.com/branding/).
 
 

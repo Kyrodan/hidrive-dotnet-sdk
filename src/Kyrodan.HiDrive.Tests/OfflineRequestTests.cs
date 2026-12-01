@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -22,6 +23,8 @@ namespace Kyrodan.HiDrive.Tests
             public string Body;
             public HttpContent Content; // instead of Body
             public int Calls;
+            public Uri LastUri;
+            public string LastBody;
 
             public StubHandler(HttpStatusCode status, string body)
             {
@@ -32,6 +35,8 @@ namespace Kyrodan.HiDrive.Tests
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 Interlocked.Increment(ref Calls);
+                LastUri = request.RequestUri;
+                LastBody = request.Content != null ? await request.Content.ReadAsStringAsync() : null;
                 await Task.Delay(10, cancellationToken); // let parallel callers overlap
                 return new HttpResponseMessage(_status) { Content = Content ?? new StringContent(Body) };
             }
@@ -168,16 +173,145 @@ namespace Kyrodan.HiDrive.Tests
             }
         }
 
+        private static string Url(object request)
+        {
+            return ((BaseRequest)request).GetHttpRequestMessage().RequestUri.AbsoluteUri;
+        }
+
+        private static readonly DateTime Time = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc); // 1796083200
+
         [TestMethod]
-        public void DirectoryGet_OffsetWithoutLimit_Throws()
+        public void DirectoryGet_OffsetWithoutLimit_ReturnsAllFromOffset()
         {
             var client = new HiDriveClient(new HiDriveAuthenticator("id", "secret"));
 
-            Assert.ThrowsException<ArgumentException>(() => client.Directory.Get("/a", offset: 100));
-            Assert.ThrowsException<ArgumentException>(() => client.Directory.GetHome(offset: 100));
+            Assert.AreEqual("https://api.hidrive.strato.com/2.1/dir?limit=100%2C0&path=%2Fa", Url(client.Directory.Get("/a", offset: 100)));
+            Assert.AreEqual("https://api.hidrive.strato.com/2.1/dir/home?limit=100%2C0", Url(client.Directory.GetHome(offset: 100)));
+            Assert.AreEqual("https://api.hidrive.strato.com/2.1/dir?limit=100%2C50&path=%2Fa", Url(client.Directory.Get("/a", offset: 100, limit: 50)));
+            Assert.AreEqual("https://api.hidrive.strato.com/2.1/dir?limit=50&path=%2Fa", Url(client.Directory.Get("/a", limit: 50)));
+        }
+
+        [TestMethod]
+        public void NewParameters_AreSent()
+        {
+            var client = new HiDriveClient(new HiDriveAuthenticator("id", "secret"));
+            var api = "https://api.hidrive.strato.com/2.1";
+
+            Assert.AreEqual(api + "/dir?snaptime=1796083200&sort=-mtime%2Cname&path=%2Fa&sort_lang=en_US",
+                Url(client.Directory.Get("/a", snapshotTime: Time, sort: "-mtime,name", sortLanguage: "en_US")));
+            Assert.AreEqual(api + "/dir?path=a&pid=p1&on_exist=autoname&mtime=1796083200&parent_mtime=1796083200",
+                Url(client.Directory.Create("a", "p1", OnExist.Autoname, Time, Time)));
+            Assert.AreEqual(api + "/dir?path=%2Fa&recursive=true&parent_mtime=1796083200",
+                Url(client.Directory.Delete("/a", isRecursive: true, parentModifiedTime: Time)));
+            Assert.AreEqual(api + "/file/copy?src=%2Fa&dst=%2Fb&on_exist=overwrite&snaptime=1796083200&dst_parent_mtime=1796083200&preserve_mtime=true",
+                Url(client.File.Copy("/a", destPath: "/b", snapshotTime: Time, onExist: OnExist.Overwrite, destParentModifiedTime: Time, preserveModifiedTime: true)));
+            Assert.AreEqual(api + "/dir/move?src=%2Fa&dst=%2Fb&on_exist=autoname&src_parent_mtime=1796083200&dst_parent_mtime=1796083200",
+                Url(client.Directory.Move("/a", destPath: "/b", onExist: OnExist.Autoname, sourceParentModifiedTime: Time, destParentModifiedTime: Time)));
+            Assert.AreEqual(api + "/file/rename?path=%2Fa&name=b&on_exist=overwrite&parent_mtime=1796083200",
+                Url(client.File.Rename("/a", name: "b", onExist: OnExist.Overwrite, parentModifiedTime: Time)));
+            Assert.AreEqual(api + "/file?path=%2Fa&snaptime=1796083200",
+                Url(client.File.Download("/a", snapshotTime: Time)));
+            Assert.AreEqual(api + "/file?name=a.txt&dir=%2Fd&mtime=1796083200&parent_mtime=1796083200&on_exist=autoname",
+                Url(client.File.Upload("a.txt", "/d", modifiedTime: Time, parentModifiedTime: Time, onExist: OnExist.Autoname)));
+            Assert.AreEqual(api + "/file?path=%2Fa&parent_mtime=1796083200",
+                Url(client.File.Delete("/a", parentModifiedTime: Time)));
+        }
+
+        [TestMethod]
+        public void RequiredParameters_AreChecked()
+        {
+            var client = new HiDriveClient(new HiDriveAuthenticator("id", "secret"));
+
+            Assert.ThrowsException<ArgumentNullException>(() => client.File.Copy("/a"));
+            Assert.ThrowsException<ArgumentNullException>(() => client.Directory.Move("/a"));
+            Assert.ThrowsException<ArgumentNullException>(() => client.File.Rename("/a"));
+            Assert.ThrowsException<ArgumentNullException>(() => client.Directory.Create(null, "p1"));
+            // HiDrive only knows on_exist=autoname for POST /file
+            Assert.ThrowsException<ArgumentException>(() => client.File.Upload("a", "/d", mode: UploadMode.CreateOrUpdate, onExist: OnExist.Autoname));
+            Assert.ThrowsException<ArgumentException>(() => client.File.Upload("a", "/d", onExist: OnExist.Overwrite));
+        }
+
+        [TestMethod]
+        public void NewFields_AreDeserialized()
+        {
+            var dir = Newtonsoft.Json.JsonConvert.DeserializeObject<Models.DirectoryItem>(
+                "{\"category\":\"dir\",\"shareable\":true,\"teamfolder\":false,\"parent\":{\"id\":\"p0\",\"writable\":true},\"rshare\":{\"id\":\"s1\"}," +
+                "\"members\":[{\"category\":\"image\",\"image\":{\"width\":916,\"height\":570,\"exif\":{\"XResolution\":96}},\"rshare\":[{\"id\":\"s2\"}]}]}");
+            var member = dir.Members.Single();
+            Assert.AreEqual("dir", dir.Category);
+            Assert.AreEqual(true, dir.IsShareable);
+            Assert.AreEqual(false, dir.IsTeamfolder);
+            Assert.AreEqual("p0", dir.Parent.Id);
+            Assert.AreEqual("s1", (string)dir.RemoteShare["id"]);
+            Assert.AreEqual(916, member.Image.Width);
+            Assert.AreEqual(96L, member.Image.Exif["XResolution"]);
+            Assert.AreEqual("s2", (string)member.RemoteShare[0]["id"]);
+
+            var user = Newtonsoft.Json.JsonConvert.DeserializeObject<Models.User>(
+                "{\"email_login\":\"on\",\"email_verified\":true,\"has_password\":true,\"folder\":{\"path\":\"/users/x\",\"id\":\"h1\",\"size\":12345}}");
+            Assert.AreEqual("on", user.EMailLogin);
+            Assert.AreEqual(12345L, user.Folder.Size);
+
+            var token = Newtonsoft.Json.JsonConvert.DeserializeObject<OAuth2Token>("{\"userid\":\"u1\",\"alias\":\"x\",\"scope\":\"rw,user\"}");
+            Assert.AreEqual("u1", token.UserId);
+            Assert.AreEqual("rw,user", token.Scope);
+        }
+
+        [TestMethod]
+        public void AuthorizationUrl_WithStateAndLanguage()
+        {
+            var sut = new HiDriveAuthenticator("id", "secret");
+
             Assert.AreEqual(
-                "https://api.hidrive.strato.com/2.1/dir?limit=100%2C50&path=%2Fa",
-                ((BaseRequest)client.Directory.Get("/a", offset: 100, limit: 50)).GetHttpRequestMessage().RequestUri.AbsoluteUri);
+                "https://my.hidrive.com/client/authorize?client_id=id&response_type=code&scope=user,rw&redirect_uri=http%3A%2F%2Flocalhost%2F&state=a%26b&lang=de",
+                sut.GetAuthorizationCodeRequestUrl(new AuthorizationScope(AuthorizationRole.User, AuthorizationPermission.ReadWrite), "http://localhost/", "a&b", "de"));
+        }
+
+        [TestMethod]
+        public async Task Revoke_PostsRefreshTokenAndClearsToken()
+        {
+            var handler = new StubHandler(HttpStatusCode.OK, TokenJson);
+            var sut = new HiDriveAuthenticator("id", "secret", () => handler);
+            await sut.AuthenticateByRefreshTokenAsync("rt");
+
+            handler.Body = "";
+            await sut.RevokeAsync();
+
+            Assert.AreEqual("https://my.hidrive.com/oauth2/revoke", handler.LastUri.AbsoluteUri);
+            Assert.AreEqual("client_id=id&client_secret=secret&token=rt", handler.LastBody);
+            Assert.IsNull(sut.Token);
+        }
+
+        [TestMethod]
+        public async Task Refresh_RaisesTokenRefreshedAndKeepsRefreshTokenIfNoneReturned()
+        {
+            var handler = new StubHandler(HttpStatusCode.OK, TokenJson.Replace("\"refresh_token\":\"rt\"", "\"refresh_token\":\"rt2\""));
+            var sut = new HiDriveAuthenticator("id", "secret", () => handler);
+            var refreshed = new List<string>();
+            sut.TokenRefreshed += (s, t) => refreshed.Add(t.RefreshToken);
+
+            await sut.AuthenticateByRefreshTokenAsync("rt"); // HiDrive returns a new refresh token
+            handler.Body = "{\"access_token\":\"at\",\"expires_in\":3600,\"token_type\":\"Bearer\"}";
+            await sut.AuthenticateByRefreshTokenAsync(sut.Token.RefreshToken); // HiDrive returns none
+
+            CollectionAssert.AreEqual(new[] { "rt2", "rt2" }, refreshed);
+            Assert.AreEqual("rt2", sut.Token.RefreshToken);
+        }
+
+        [TestMethod]
+        public async Task TokenInfo_IsParsed()
+        {
+            var handler = new StubHandler(HttpStatusCode.OK, TokenJson);
+            var sut = new HiDriveAuthenticator("id", "secret", () => handler);
+            await sut.AuthenticateByRefreshTokenAsync("rt");
+
+            handler.Body = "{\"expires_in\":3500,\"client_id\":\"id\",\"alias\":\"x\",\"scope\":\"rw,user\"}";
+            var info = await sut.GetTokenInfoAsync();
+
+            Assert.AreEqual("https://my.hidrive.com/oauth2/tokeninfo", handler.LastUri.AbsoluteUri);
+            Assert.AreEqual("access_token=at", handler.LastBody);
+            Assert.AreEqual(3500, info.ExpiresIn);
+            Assert.AreEqual("rw,user", info.Scope);
         }
 
         [TestMethod]

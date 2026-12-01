@@ -2,6 +2,7 @@ using System;
 using System.Runtime.Serialization;
 using Kyrodan.HiDrive.Serialization;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Kyrodan.HiDrive.Models
 {
@@ -26,6 +27,12 @@ namespace Kyrodan.HiDrive.Models
             public const string IsReadable = "readable";
             public const string Size = "size";
             public const string IsWritable = "writable";
+            public const string Category = "category";
+            public const string Parent_Id = "parent.id";
+            public const string Parent_IsWritable = "parent.writable";
+            public const string RemoteShare = "rshare";
+            public const string IsShareable = "shareable";
+            public const string IsTeamfolder = "teamfolder";
 
 
             public const string Members = "members";
@@ -46,6 +53,15 @@ namespace Kyrodan.HiDrive.Models
             public const string Members_Size = "members.size";
             public const string Members_IsWritable = "members.writable";
             public const string Members_MimeType = "members.mime_type";
+            public const string Members_Category = "members.category";
+            public const string Members_Image_Exif = "members.image.exif";
+            public const string Members_Image_Height = "members.image.height";
+            public const string Members_Image_Width = "members.image.width";
+            public const string Members_Parent_Id = "members.parent.id";
+            public const string Members_Parent_IsWritable = "members.parent.writable";
+            public const string Members_RemoteShare = "members.rshare";
+            public const string Members_IsShareable = "members.shareable";
+            public const string Members_IsTeamfolder = "members.teamfolder";
 
         }
 
@@ -100,5 +116,24 @@ namespace Kyrodan.HiDrive.Models
 
         [DataMember(Name = "writable")]
         public bool? IsWritable { get; set; }
+
+        /// <summary>Object category, e.g. audio or image.</summary>
+        [DataMember(Name = "category")]
+        public string Category { get; set; }
+
+        [DataMember(Name = "parent")]
+        public ParentInfo Parent { get; set; }
+
+        /// <summary>
+        /// Sharing information. An object for the directory itself, an array for members; HiDrive documents no fixed structure.
+        /// </summary>
+        [DataMember(Name = "rshare")]
+        public JToken RemoteShare { get; set; }
+
+        [DataMember(Name = "shareable")]
+        public bool? IsShareable { get; set; }
+
+        [DataMember(Name = "teamfolder")]
+        public bool? IsTeamfolder { get; set; }
     }
 }

@@ -92,7 +92,7 @@ namespace Kyrodan.HiDrive.TestClient
             {
                 // state: the code must belong to this request, not to another local process calling the port
                 var state = Guid.NewGuid().ToString("N");
-                OpenBrowser(authenticator.GetAuthorizationCodeRequestUrl(scope, redirectUri) + "&state=" + state);
+                OpenBrowser(authenticator.GetAuthorizationCodeRequestUrl(scope, redirectUri, state));
                 Console.WriteLine("Please authorize in your browser. Waiting up to 5 minutes...");
 
                 var contextTask = listener.GetContextAsync();

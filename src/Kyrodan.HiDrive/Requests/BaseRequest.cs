@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -48,6 +49,25 @@ namespace Kyrodan.HiDrive.Requests
         {
             if (value != null) this.QueryOptions.Add(new KeyValuePair<string, string>(name, value));
         }
+
+        internal void AddQueryOption(string name, bool? value)
+        {
+            if (value.HasValue) AddQueryOption(name, value.Value ? "true" : "false");
+        }
+
+        // HiDrive timestamps are Unix seconds. DateTimeKind.Unspecified counts as local time, like DateTime.ToUniversalTime does.
+        internal void AddQueryOption(string name, DateTime? value)
+        {
+            if (value.HasValue)
+                AddQueryOption(name, ((long)(value.Value.ToUniversalTime() - UnixEpoch).TotalSeconds).ToString(CultureInfo.InvariantCulture));
+        }
+
+        internal void AddQueryOption(string name, OnExist? value)
+        {
+            if (value.HasValue) AddQueryOption(name, value.Value == OnExist.Overwrite ? "overwrite" : "autoname");
+        }
+
+        private static readonly DateTime UnixEpoch = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
         public async Task SendAsync(Stream content, CancellationToken cancellationToken,
             HttpCompletionOption completionOption = HttpCompletionOption.ResponseContentRead)

@@ -14,6 +14,8 @@ namespace Kyrodan.HiDrive.Authentication
         public const string OAuthUrl = "https://my.hidrive.com/oauth2";
         public const string AuthorizationUrl = "https://my.hidrive.com/client/authorize";
         public const string TokenUrl = OAuthUrl + "/token";
+        public const string RevokeUrl = OAuthUrl + "/revoke";
+        public const string TokenInfoUrl = OAuthUrl + "/tokeninfo";
 
 
         private readonly string _clientId;
@@ -24,6 +26,8 @@ namespace Kyrodan.HiDrive.Authentication
         private readonly SemaphoreSlim _refreshLock = new SemaphoreSlim(1, 1);
         private string _authorizationEndpoint = AuthorizationUrl;
         private string _tokenEndpoint = TokenUrl;
+        private string _revokeEndpoint = RevokeUrl;
+        private string _tokenInfoEndpoint = TokenInfoUrl;
 
         /// <summary>
         /// URL where the user logs in and grants access. Defaults to <see cref="AuthorizationUrl"/>.
@@ -41,6 +45,24 @@ namespace Kyrodan.HiDrive.Authentication
         {
             get { return _tokenEndpoint; }
             set { _tokenEndpoint = ValidateUrl(value, "TokenEndpoint"); }
+        }
+
+        /// <summary>
+        /// URL to revoke a token. Defaults to <see cref="RevokeUrl"/>.
+        /// </summary>
+        public string RevokeEndpoint
+        {
+            get { return _revokeEndpoint; }
+            set { _revokeEndpoint = ValidateUrl(value, "RevokeEndpoint"); }
+        }
+
+        /// <summary>
+        /// URL to get information about an access token. Defaults to <see cref="TokenInfoUrl"/>.
+        /// </summary>
+        public string TokenInfoEndpoint
+        {
+            get { return _tokenInfoEndpoint; }
+            set { _tokenInfoEndpoint = ValidateUrl(value, "TokenInfoEndpoint"); }
         }
 
         internal static string ValidateUrl(string value, string name)
@@ -85,10 +107,18 @@ namespace Kyrodan.HiDrive.Authentication
                     {"refresh_token", refreshToken},
                 };
 
-            Token = await RequestTokenAsync(parameters).ConfigureAwait(false);
+            var token = await RequestTokenAsync(parameters).ConfigureAwait(false);
+            // keep using the old refresh token if HiDrive sends none
+            if (string.IsNullOrEmpty(token.RefreshToken))
+                token.RefreshToken = refreshToken;
 
-            return Token;
+            Token = token;
+            TokenRefreshed?.Invoke(this, token);
+
+            return token;
         }
+
+        public event EventHandler<OAuth2Token> TokenRefreshed;
 
         public async Task<OAuth2Token> AuthenticateByAuthorizationCodeAsync(string code)
         {
@@ -145,7 +175,7 @@ namespace Kyrodan.HiDrive.Authentication
             return string.IsNullOrEmpty(code) ? null : code;
         }
 
-        public string GetAuthorizationCodeRequestUrl(AuthorizationScope scope, string redirectUri = null)
+        public string GetAuthorizationCodeRequestUrl(AuthorizationScope scope, string redirectUri = null, string state = null, string language = null)
         {
             var uriString =
                 string.Format(
@@ -154,8 +184,49 @@ namespace Kyrodan.HiDrive.Authentication
 
             if (!string.IsNullOrEmpty(redirectUri))
                 uriString += "&redirect_uri=" + Uri.EscapeDataString(redirectUri);
+            if (!string.IsNullOrEmpty(state))
+                uriString += "&state=" + Uri.EscapeDataString(state);
+            if (!string.IsNullOrEmpty(language))
+                uriString += "&lang=" + Uri.EscapeDataString(language);
 
             return uriString;
+        }
+
+        public async Task RevokeAsync(string token = null)
+        {
+            var current = Token;
+            if (token == null)
+            {
+                if (current == null || string.IsNullOrEmpty(current.RefreshToken))
+                    throw new ArgumentNullException("token", "No token given and no refresh token to revoke.");
+                token = current.RefreshToken;
+            }
+
+            await PostFormAsync(_revokeEndpoint, new Dictionary<string, string>
+            {
+                {"client_id", _clientId},
+                {"client_secret", _clientSecret},
+                {"token", token},
+            }).ConfigureAwait(false);
+
+            // the current token is unusable now; an access token alone stays valid until it expires
+            if (current != null && token == current.RefreshToken)
+                Token = null;
+        }
+
+        public async Task<TokenInfo> GetTokenInfoAsync(string accessToken = null)
+        {
+            if (accessToken == null)
+            {
+                var current = Token;
+                if (current == null || string.IsNullOrEmpty(current.AccessToken))
+                    throw new ArgumentNullException("accessToken", "No access token given and not authenticated.");
+                accessToken = current.AccessToken;
+            }
+
+            var body = await PostFormAsync(_tokenInfoEndpoint, new Dictionary<string, string> { {"access_token", accessToken} }).ConfigureAwait(false);
+
+            return JsonConvert.DeserializeObject<TokenInfo>(body);
         }
 
         private async Task<OAuth2Token> GetValidToken()
@@ -189,25 +260,31 @@ namespace Kyrodan.HiDrive.Authentication
 
         private async Task<OAuth2Token> RequestTokenAsync(IDictionary<string, string> parameters)
         {
+            var responseString = await PostFormAsync(_tokenEndpoint, parameters).ConfigureAwait(false);
+            var token = JsonConvert.DeserializeObject<OAuth2Token>(responseString);
+
+            if (!token.IsValid)
+                throw new AuthenticationException(new AuthenticationError
+                {
+                    Error = "token_invalid",
+                    Description = "Could not retrieve new access token."
+                });
+
+            return token;
+        }
+
+        // Returns the body of a 200 response, everything else throws AuthenticationException.
+        private async Task<string> PostFormAsync(string url, IDictionary<string, string> parameters)
+        {
             using (var content = new FormUrlEncodedContent(parameters))
-            using (var response = await _httpClient.PostAsync(_tokenEndpoint, content).ConfigureAwait(false))
+            using (var response = await _httpClient.PostAsync(url, content).ConfigureAwait(false))
             {
-                var responseString = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
 
                 if (response.StatusCode != HttpStatusCode.OK)
-                    throw new AuthenticationException(ParseError(response.StatusCode, responseString));
+                    throw new AuthenticationException(ParseError(response.StatusCode, body));
 
-                var token = JsonConvert.DeserializeObject<OAuth2Token>(responseString);
-
-                if (!token.IsValid)
-                    throw new AuthenticationException(new AuthenticationError
-                    {
-                        Error = "token_invalid",
-                        Description = "Could not retrieve new access token."
-                    });
-
-
-                return token;
+                return body;
             }
         }
 

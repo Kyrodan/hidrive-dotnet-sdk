@@ -84,6 +84,19 @@ namespace Kyrodan.HiDrive.Tests.Requests
         }
 
         [TestMethod]
+        public async Task UploadWithModifiedTimeAndAutoname()
+        {
+            var filename = "upload_test-" + Random.Next() + ".bin";
+            var mtime = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+
+            var first = await Client.File.Upload(filename, TestFolder, HomeId, modifiedTime: mtime).ExecuteAsync(new MemoryStream(CreateRandomBytes()));
+            var second = await Client.File.Upload(filename, TestFolder, HomeId, onExist: OnExist.Autoname).ExecuteAsync(new MemoryStream(CreateRandomBytes()));
+
+            Assert.AreEqual(mtime, first.ModifiedDateTime);
+            Assert.AreNotEqual(filename, second.Name); // renamed by HiDrive instead of 409
+        }
+
+        [TestMethod]
         public async Task UploadOverwriteExisting()
         {
             // Arrange

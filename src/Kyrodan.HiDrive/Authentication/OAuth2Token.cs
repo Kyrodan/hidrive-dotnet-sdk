@@ -23,6 +23,16 @@ namespace Kyrodan.HiDrive.Authentication
         [DataMember(Name = "refresh_token")]
         public string RefreshToken { get; set; }
 
+        [DataMember(Name = "userid")]
+        public string UserId { get; set; }
+
+        [DataMember(Name = "alias")]
+        public string Alias { get; set; }
+
+        /// <summary>Granted scope, e.g. "rw,user".</summary>
+        [DataMember(Name = "scope")]
+        public string Scope { get; set; }
+
         /// <summary>
         /// Time the token was received, in UTC.
         /// </summary>

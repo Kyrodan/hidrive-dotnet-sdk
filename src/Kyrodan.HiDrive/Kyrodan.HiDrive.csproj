@@ -13,19 +13,19 @@
     <PackageTags>HiDrive;STRATO;cloud;storage;sdk;rest;api;oauth2</PackageTags>
     <PackageProjectUrl>https://github.com/Kyrodan/hidrive-dotnet-sdk</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageIcon>HiDrive_64x64.png</PackageIcon>
+    <PackageIcon>HiDrive_icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageReleaseNotes>https://github.com/Kyrodan/hidrive-dotnet-sdk/blob/master/CHANGELOG.md</PackageReleaseNotes>
     <!-- repository URL and commit come from git via the SourceLink built into the SDK -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- not every public member has an XML comment yet -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- not every public member or parameter has an XML comment yet -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.1" />
-    <None Include="..\..\doc\HiDrive_64x64.png" Pack="true" PackagePath="" />
+    <None Include="..\..\doc\HiDrive_icon.png" Pack="true" PackagePath="" />
     <None Include="..\..\README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 

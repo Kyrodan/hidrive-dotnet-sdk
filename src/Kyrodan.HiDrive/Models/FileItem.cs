@@ -46,5 +46,12 @@ namespace Kyrodan.HiDrive.Models
 
         [DataMember(Name = "writable")]
         public bool? IsWritable { get; set; }
+
+        /// <summary>Object category, e.g. audio or image.</summary>
+        [DataMember(Name = "category")]
+        public string Category { get; set; }
+
+        [DataMember(Name = "image")]
+        public ImageInfo Image { get; set; }
     }
 }
