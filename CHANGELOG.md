@@ -1,4 +1,4 @@
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-01)
 
 First stable release. From now on versions follow [SemVer](https://semver.org/): breaking changes only in a new major version.
 
@@ -10,7 +10,6 @@ First stable release. From now on versions follow [SemVer](https://semver.org/):
 * The ZIP file of a GitHub release now also contains `Newtonsoft.Json.dll`.
 * Package icon is the current HiDrive logo from the official branding package.
 * Configurable endpoints: `HiDriveAuthenticator.AuthorizationEndpoint`, `HiDriveAuthenticator.TokenEndpoint` and `HiDriveClient.ApiEndpoint`.
-
 * Downloads are streamed instead of being loaded into memory first, so files larger than 2 GB work. The stream has no `Length` any more.
 * `HiDriveClient` and `HiDriveAuthenticator` reuse one HTTP connection pool instead of opening a new connection per request. The handler factory is now called once per instance.
 * Parallel requests with an expired token refresh it only once.
