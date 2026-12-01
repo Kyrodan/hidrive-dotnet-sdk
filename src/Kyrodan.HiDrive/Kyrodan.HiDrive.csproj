@@ -19,8 +19,8 @@
     <!-- repository URL and commit come from git via the SourceLink built into the SDK -->
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <!-- not every public member has an XML comment yet -->
-    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- not every public member or parameter has an XML comment yet -->
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -7,5 +7,8 @@ namespace Kyrodan.HiDrive.Models
     {
         [DataMember(Name = "mime_type")]
         public string MimeType { get; set; }
+
+        [DataMember(Name = "image")]
+        public ImageInfo Image { get; set; }
     }
 }

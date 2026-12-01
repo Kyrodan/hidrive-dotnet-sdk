@@ -20,6 +20,19 @@ namespace Kyrodan.HiDrive.Authentication
 
         string GetAuthorizationCodeFromResponseUrl(Uri url);
 
-        string GetAuthorizationCodeRequestUrl(AuthorizationScope scope, string redirectUri = null);
+        /// <param name="state">Random value HiDrive returns unchanged with the code. Compare it to protect against forged redirects.</param>
+        /// <param name="language">Language of the login page: de, en (default), es, fr, nl or sv.</param>
+        string GetAuthorizationCodeRequestUrl(AuthorizationScope scope, string redirectUri = null, string state = null, string language = null);
+
+        /// <summary>
+        /// Revokes a token at HiDrive, e.g. to log out. Revoking a refresh token also revokes its access tokens.
+        /// Without <paramref name="token"/> the refresh token of <see cref="Token"/> is revoked and <see cref="Token"/> is cleared.
+        /// </summary>
+        Task RevokeAsync(string token = null);
+
+        /// <summary>
+        /// Asks HiDrive about an access token. Without <paramref name="accessToken"/> the access token of <see cref="Token"/> is used.
+        /// </summary>
+        Task<TokenInfo> GetTokenInfoAsync(string accessToken = null);
     }
 }

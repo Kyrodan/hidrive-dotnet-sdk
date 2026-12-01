@@ -18,6 +18,13 @@ namespace Kyrodan.HiDrive.Models
             public const string Alias = "alias";
             public const string HomeId = "home_id";
             public const string Home = "home";
+            public const string EMailLogin = "email_login";
+            public const string EMailPending = "email_pending";
+            public const string EMailVerified = "email_verified";
+            public const string HasPassword = "has_password";
+            public const string Folder_Path = "folder.path";
+            public const string Folder_Id = "folder.id";
+            public const string Folder_Size = "folder.size";
         }
 
         [DataMember(Name = "account")]
@@ -52,5 +59,23 @@ namespace Kyrodan.HiDrive.Models
 
         [DataMember(Name = "home_id")]
         public string HomeId { get; set; }
+
+        /// <summary>Login with email address: "on", "off" or "disabled".</summary>
+        [DataMember(Name = "email_login")]
+        public string EMailLogin { get; set; }
+
+        /// <summary>New email address that is not verified yet.</summary>
+        [DataMember(Name = "email_pending")]
+        public string EMailPending { get; set; }
+
+        [DataMember(Name = "email_verified")]
+        public bool? EMailVerified { get; set; }
+
+        [DataMember(Name = "has_password")]
+        public bool? HasPassword { get; set; }
+
+        /// <summary>Home directory, including its recursive size.</summary>
+        [DataMember(Name = "folder")]
+        public UserFolder Folder { get; set; }
     }
 }
